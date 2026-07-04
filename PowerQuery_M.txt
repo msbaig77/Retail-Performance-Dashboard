@@ -1,0 +1,56 @@
+========================================================================
+POWER QUERY M CODE — Retail Performance Dashboard
+Real weekly sales data (45 anonymised store numbers), GBP-converted
+========================================================================
+Import order: Stores.csv, Sales.csv, Features.csv.
+Get Data > Text/CSV for each file. Power BI will auto-generate a base query
+for each ("Stores", "Sales", "Features") — leave those as-is (just confirm
+first row is used as headers), then add the Calendar query below via
+Home > Advanced Editor (New Blank Query).
+
+------------------------------------------------------------------------
+QUERY: Calendar  (date dimension, built from the real Date range in Sales)
+------------------------------------------------------------------------
+let
+    MinDate = List.Min(Sales[Date]),
+    MaxDate = Date.AddDays(List.Max(Sales[Date]), 6),
+    Source = List.Dates(MinDate, Duration.Days(MaxDate - MinDate) + 1, #duration(1,0,0,0)),
+    ToTable = Table.FromList(Source, Splitter.SplitByNothing(), {"Date"}),
+    ChangedType = Table.TransformColumnTypes(ToTable, {{"Date", type date}}),
+    AddWeekStart = Table.AddColumn(ChangedType, "WeekStart", each Date.StartOfWeek([Date], Day.Friday), type date),
+    AddQuarter = Table.AddColumn(AddWeekStart, "Quarter", each Date.Year([Date]) & "Q" & Number.ToText(Date.QuarterOfYear([Date])), type text)
+in
+    AddQuarter
+
+------------------------------------------------------------------------
+MODEL RELATIONSHIPS (set in Model view after all queries load)
+------------------------------------------------------------------------
+- Sales[Store]    --many-to-one-->  Stores[Store]
+- Features[Store] --many-to-one-->  Stores[Store]
+- Sales[Date]     --many-to-one-->  Calendar[Date]
+- Features[Date]  --many-to-one-->  Calendar[Date]
+
+Both fact tables (Sales, Features) relate to Stores and Calendar as
+dimensions — a standard star schema.
+
+------------------------------------------------------------------------
+NOTE ON THE DATA
+------------------------------------------------------------------------
+Sales, Stores and Features are REAL historical weekly sales data from a
+real multi-store retail chain (2010-02-05 to 2012-10-26, 45 real store
+numbers, 81 real department numbers). Store identities are anonymised
+numbers in the source data itself (Store 1-45) — no client/chain name is
+used anywhere, satisfying data-protection requirements while keeping every
+sales figure, date, holiday flag, store type/size, and economic indicator
+(temperature, fuel price, CPI, unemployment) genuinely real.
+
+The only transformation applied is a currency conversion: source sales are
+in USD, converted to GBP at a fixed illustrative rate of 1 USD = 0.79 GBP
+(see prep_client_data.py) so the dashboard can present pounds throughout.
+This is the one non-literal figure in the entire model — disclose it if
+asked in an interview.
+
+81 real department numbers are grouped to the top 5 by total sales +
+"Other Departments" for chart readability (Sales[DeptGroup]) — the
+underlying real Dept numbers are preserved in Sales[Dept] if finer
+granularity is needed.

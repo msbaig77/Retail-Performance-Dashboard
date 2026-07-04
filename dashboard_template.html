@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Retail Performance Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1720; --panel: #141e2b; --panel-2: #1a2632; --border: #233242;
+    --text: #f4f7fa; --muted: #8a99a8; --accent: #22d3ee; --accent-2: #34d399;
+    --brand: #0e2a3d; --warn: #fbbf24; --danger: #f87171;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:var(--bg); color:var(--text); font-family:"Segoe UI",-apple-system,sans-serif; min-height:100vh; }
+
+  header {
+    background:linear-gradient(135deg, var(--brand) 0%, #0a1a26 100%);
+    padding:20px 32px; display:flex; align-items:center; justify-content:space-between;
+    flex-wrap:wrap; gap:14px; border-bottom:2px solid var(--accent);
+  }
+  header h1 { font-size:22px; font-weight:600; }
+  header h1 span { color:var(--accent); }
+  header .sub { color:var(--muted); font-size:12px; margin-top:4px; }
+  .controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  select {
+    background:var(--panel-2); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:8px 12px; font-size:13px; font-family:inherit; cursor:pointer;
+  }
+  select:focus { outline:1px solid var(--accent); }
+  label { font-size:12px; color:var(--muted); }
+
+  nav { display:flex; gap:4px; padding:12px 32px 0; border-bottom:1px solid var(--border); background:var(--bg); }
+  nav button {
+    background:none; border:none; color:var(--muted); font-family:inherit; font-size:14px;
+    padding:10px 18px; cursor:pointer; border-bottom:2px solid transparent;
+  }
+  nav button.active { color:var(--accent); border-bottom-color:var(--accent); }
+  nav button:hover { color:var(--text); }
+
+  main { padding:24px 32px 48px; max-width:1500px; margin:0 auto; }
+  .page { display:none; }
+  .page.active { display:block; }
+
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px,1fr)); gap:14px; margin-bottom:20px; }
+  .kpi { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px 18px; }
+  .kpi .label { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:1px; }
+  .kpi .value { font-size:22px; font-weight:600; margin-top:6px; color:var(--accent); }
+  .kpi .detail { font-size:12px; color:var(--muted); margin-top:2px; }
+  .kpi .value.up { color:var(--accent-2); }
+  .kpi .value.down { color:var(--danger); }
+
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:18px; margin-bottom:20px; }
+  .card h2 { font-size:14px; font-weight:600; color:var(--text); margin-bottom:14px; letter-spacing:.3px; }
+  .card h2 small { color:var(--muted); font-weight:400; margin-left:8px; }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+  @media (max-width:900px) { .grid-2 { grid-template-columns:1fr; } }
+
+  .tbl-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+  .search-box {
+    background:var(--panel-2); border:1px solid var(--border); border-radius:6px;
+    padding:7px 12px; font-size:13px; color:var(--text); font-family:inherit; width:200px;
+  }
+  .search-box:focus { outline:1px solid var(--accent); }
+  .search-box::placeholder { color:var(--muted); }
+
+  .tbl-wrap { overflow-x:auto; max-height:420px; overflow-y:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; min-width:640px; }
+  th, td { padding:9px 10px; text-align:right; white-space:nowrap; }
+  th:nth-child(2), td:nth-child(2) { text-align:left; min-width:110px; }
+  th { color:var(--muted); font-weight:500; font-size:11px; text-transform:uppercase; letter-spacing:.8px;
+       border-bottom:1px solid var(--border); position:sticky; top:0; background:var(--panel); }
+  tbody tr { border-bottom:1px solid rgba(35,50,66,.6); transition:background .1s; }
+  tbody tr:hover { background:var(--panel-2); cursor:pointer; }
+  tbody tr.hidden { display:none; }
+  td.rank { font-weight:600; }
+  td.sales { font-weight:700; color:var(--accent); }
+  .store-chip { display:inline-flex; align-items:center; gap:8px; }
+  .swatch { width:10px; height:10px; border-radius:2px; display:inline-block; flex-shrink:0; }
+  .type-pill { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:700; letter-spacing:.5px;
+               background:rgba(34,211,238,.15); color:var(--accent); border:1px solid rgba(34,211,238,.4); }
+
+  .chart-box { position:relative; height:340px; }
+  .chart-box.tall { height:420px; }
+  .legend-note { font-size:11px; color:var(--muted); margin-top:8px; }
+  footer { text-align:center; color:var(--muted); font-size:11px; padding:18px; border-top:1px solid var(--border); }
+
+  /* heatmap */
+  .heatmap-wrap { overflow-x:auto; }
+  .heatmap { border-collapse:collapse; font-size:10.5px; }
+  .heatmap th { color:var(--muted); font-weight:500; padding:4px 6px; text-align:center; white-space:nowrap; }
+  .heatmap th.row-label, .heatmap td.row-label { text-align:right; padding-right:10px; color:var(--muted); white-space:nowrap; }
+  .heatmap td.cell { width:34px; height:20px; text-align:center; color:#0a1420; font-weight:600; font-size:9px; border-radius:2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Retail <span>Performance Dashboard</span></h1>
+    <div class="sub">Real weekly sales data · 45 stores · Feb 2010 &ndash; Oct 2012 · store numbers anonymised for data protection</div>
+  </div>
+  <div class="controls">
+    <label for="storeSel" id="storeLabel" style="display:none">Store</label>
+    <select id="storeSel" style="display:none"></select>
+  </div>
+</header>
+
+<nav>
+  <button data-page="p1" class="active">Overview</button>
+  <button data-page="p2">Store Deep Dive</button>
+  <button data-page="p3">External Factors &amp; Holidays</button>
+</nav>
+
+<main>
+
+  <!-- PAGE 1 — Overview -->
+  <section class="page active" id="p1">
+    <div class="kpis" id="kpiRow"></div>
+    <div class="card">
+      <h2>Company-Wide Weekly Sales <small>real weekly totals, all 45 stores combined</small></h2>
+      <div class="chart-box tall"><canvas id="trendChart"></canvas></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Store Leaderboard <small>ranked by total sales</small></h2>
+        <div class="tbl-toolbar">
+          <div></div>
+          <input class="search-box" id="storeSearch" type="text" placeholder="Search store…">
+        </div>
+        <div class="tbl-wrap">
+          <table id="storeTable">
+            <thead><tr><th>#</th><th>Store</th><th>Type</th><th>Size (sq ft)</th><th>Total Sales</th><th>Avg Weekly</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="legend-note">Click a row to open Store Deep Dive.</div>
+      </div>
+      <div class="card">
+        <h2>Department Mix <small>company-wide, top 5 departments + other</small></h2>
+        <div class="chart-box"><canvas id="deptChart"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Top 10 Stores <small>by total sales</small></h2>
+      <div class="chart-box"><canvas id="top10Chart"></canvas></div>
+    </div>
+  </section>
+
+  <!-- PAGE 2 — Store Deep Dive -->
+  <section class="page" id="p2">
+    <div class="kpis" id="storeKpis"></div>
+    <div class="card">
+      <h2>Weekly Sales <small id="p2StoreLabel"></small></h2>
+      <div class="chart-box"><canvas id="storeSalesChart"></canvas></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Department Sales <small>this store vs company average</small></h2>
+        <div class="chart-box"><canvas id="storeDeptChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Holiday vs Non-Holiday Sales <small>by quarter</small></h2>
+        <div class="chart-box"><canvas id="storeHolidayChart"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PAGE 3 — External Factors & Holidays -->
+  <section class="page" id="p3">
+    <div class="card">
+      <h2>Sales by Store and Quarter <small>heatmap · darker = higher sales</small></h2>
+      <div class="heatmap-wrap"><table class="heatmap" id="heatmapTable"></table></div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <h2>Weekly Sales vs Fuel Price <small>real regional fuel price data</small></h2>
+        <div class="chart-box"><canvas id="fuelChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Weekly Sales vs Temperature <small>real regional temperature data</small></h2>
+        <div class="chart-box"><canvas id="tempChart"></canvas></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Holiday Week Effect <small>average weekly sales, company-wide</small></h2>
+      <div class="chart-box"><canvas id="holidayChart"></canvas></div>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  Personal portfolio project · Real weekly sales data, 45 anonymised store numbers, Feb 2010–Oct 2012 (client name withheld) ·
+  Figures converted from USD to GBP at an illustrative fixed rate · Built with Chart.js · Companion Power BI version uses identical DAX-equivalent logic
+</footer>
+
+<script>
+const DATA = /*__DATA__*/null;
+
+const $ = s => document.querySelector(s);
+const storeSel = $("#storeSel");
+let charts = {}, currentPage = "p1";
+
+Chart.defaults.color = "#8a99a8";
+Chart.defaults.borderColor = "rgba(35,50,66,0.6)";
+Chart.defaults.font.family = '"Segoe UI", sans-serif';
+
+const PALETTE = ["#22d3ee","#34d399","#fbbf24","#a78bfa","#f87171","#60a5fa"];
+function storeColour(store) {
+  const i = DATA.stores.indexOf(store);
+  return PALETTE[i % PALETTE.length];
+}
+function fmtMoney(v) {
+  if (Math.abs(v) >= 1e6) return "£" + (v/1e6).toFixed(1) + "m";
+  if (Math.abs(v) >= 1e3) return "£" + (v/1e3).toFixed(0) + "k";
+  return "£" + Math.round(v).toLocaleString();
+}
+function fmtMoneyFull(v) { return "£" + Math.round(v).toLocaleString(); }
+
+function init() {
+  DATA.stores.forEach(s => {
+    const o = document.createElement("option");
+    o.value = s; o.textContent = "Store " + s;
+    storeSel.appendChild(o);
+  });
+
+  document.querySelectorAll("nav button").forEach(b =>
+    b.addEventListener("click", () => switchPage(b.dataset.page)));
+  storeSel.addEventListener("change", render);
+  $("#storeSearch").addEventListener("input", applyTableFilters);
+
+  const q = new URLSearchParams(location.search);
+  if (q.get("store") && [...storeSel.options].some(o => o.value === q.get("store"))) storeSel.value = q.get("store");
+  if (["p1","p2","p3"].includes(q.get("page"))) switchPage(q.get("page"));
+  else render();
+}
+
+function switchPage(page) {
+  currentPage = page;
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === page));
+  storeSel.style.display = $("#storeLabel").style.display = page === "p2" ? "" : "none";
+  render();
+}
+
+function destroy(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function render() {
+  if (currentPage === "p1") renderP1();
+  if (currentPage === "p2") renderP2();
+  if (currentPage === "p3") renderP3();
+}
+
+function applyTableFilters() {
+  const q = ($("#storeSearch").value || "").toLowerCase();
+  document.querySelectorAll("#storeTable tbody tr").forEach(tr => {
+    const name = (tr.dataset.store || "").toLowerCase();
+    tr.classList.toggle("hidden", !(!q || name.includes(q)));
+  });
+}
+
+/* ───────── PAGE 1 ───────── */
+function renderP1() {
+  const k = DATA.kpi;
+  $("#kpiRow").innerHTML = `
+    <div class="kpi"><div class="label">Total Sales</div><div class="value">${fmtMoney(k.totalSales)}</div><div class="detail">${k.dateRange[0]} to ${k.dateRange[1]}</div></div>
+    <div class="kpi"><div class="label">Stores</div><div class="value">${k.storeCount}</div><div class="detail">${k.weekCount} weeks of real data</div></div>
+    <div class="kpi"><div class="label">Avg Weekly / Store</div><div class="value">${fmtMoney(k.avgWeeklyPerStore)}</div><div class="detail">across all stores</div></div>
+    <div class="kpi"><div class="label">Holiday Week Uplift</div><div class="value ${k.holidayUplift>=0?"up":"down"}">${k.holidayUplift>0?"+":""}${k.holidayUplift}%</div><div class="detail">vs non-holiday weeks</div></div>
+    <div class="kpi"><div class="label">Top Store</div><div class="value">Store ${k.topStore}</div><div class="detail">highest total sales</div></div>`;
+
+  destroy("trend");
+  charts.trend = new Chart($("#trendChart"), {
+    type: "line",
+    data: { labels: DATA.salesTrend.dates, datasets: [{ label: "Weekly Sales", data: DATA.salesTrend.sales, borderColor: "#22d3ee", backgroundColor: "rgba(34,211,238,.15)", fill: true, tension: .25, pointRadius: 0, borderWidth: 2 }] },
+    options: { maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 16 } }, y: { beginAtZero: true, ticks: { callback: v => fmtMoney(v) } } }, plugins: { legend: { display:false }, tooltip: { callbacks: { label: c => fmtMoneyFull(c.raw) } } } }
+  });
+
+  const tbody = $("#storeTable tbody");
+  tbody.innerHTML = "";
+  DATA.leaderboard.forEach(r => {
+    const tr = document.createElement("tr");
+    tr.dataset.store = r.Store;
+    tr.innerHTML = `
+      <td class="rank">${r.Rank}</td>
+      <td><span class="store-chip"><span class="swatch" style="background:${storeColour(r.Store)}"></span>Store ${r.Store}</span></td>
+      <td><span class="type-pill">${r.Type}</span></td>
+      <td>${r.Size.toLocaleString()}</td>
+      <td class="sales">${fmtMoneyFull(r.TotalSales)}</td>
+      <td>${fmtMoneyFull(r.AvgWeeklySales)}</td>`;
+    tr.addEventListener("click", () => { storeSel.value = r.Store; switchPage("p2"); });
+    tbody.appendChild(tr);
+  });
+  applyTableFilters();
+
+  destroy("dept");
+  charts.dept = new Chart($("#deptChart"), {
+    type: "doughnut",
+    data: { labels: DATA.deptMix.labels, datasets: [{ data: DATA.deptMix.values, backgroundColor: PALETTE }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 8 } }, tooltip: { callbacks: { label: c => `${c.label}: ${fmtMoneyFull(c.raw)}` } } } }
+  });
+
+  destroy("top10");
+  charts.top10 = new Chart($("#top10Chart"), {
+    type: "bar",
+    data: { labels: DATA.top10.stores.map(s => "Store " + s), datasets: [{ label: "Total Sales", data: DATA.top10.sales, backgroundColor: "#22d3ee" }] },
+    options: { indexAxis: "y", maintainAspectRatio: false, scales: { x: { beginAtZero: true, ticks: { callback: v => fmtMoney(v) } } }, plugins: { legend: { display:false }, tooltip: { callbacks: { label: c => fmtMoneyFull(c.raw) } } } }
+  });
+}
+
+/* ───────── PAGE 2 ───────── */
+function renderP2() {
+  const store = storeSel.value || DATA.stores[0];
+  const d = DATA.storeDetail[store];
+  const row = DATA.leaderboard.find(r => r.Store === store);
+  $("#p2StoreLabel").textContent = "Store " + store;
+
+  $("#storeKpis").innerHTML = `
+    <div class="kpi"><div class="label">Rank</div><div class="value">#${row.Rank}</div><div class="detail">of ${DATA.stores.length} stores</div></div>
+    <div class="kpi"><div class="label">Total Sales</div><div class="value">${fmtMoney(row.TotalSales)}</div><div class="detail">Type ${row.Type} store</div></div>
+    <div class="kpi"><div class="label">Store Size</div><div class="value">${row.Size.toLocaleString()}</div><div class="detail">sq ft</div></div>
+    <div class="kpi"><div class="label">Avg Weekly Sales</div><div class="value">${fmtMoney(row.AvgWeeklySales)}</div><div class="detail">per week</div></div>`;
+
+  destroy("storeSales");
+  charts.storeSales = new Chart($("#storeSalesChart"), {
+    type: "line",
+    data: { labels: d.weeklySales.dates, datasets: [{ label: "Store " + store, data: d.weeklySales.sales, borderColor: storeColour(store), backgroundColor: storeColour(store)+"22", fill: true, tension: .25, pointRadius: 0, borderWidth: 2 }] },
+    options: { maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 14 } }, y: { beginAtZero: true, ticks: { callback: v => fmtMoney(v) } } }, plugins: { legend: { display:false }, tooltip: { callbacks: { label: c => fmtMoneyFull(c.raw) } } } }
+  });
+
+  destroy("storeDept");
+  charts.storeDept = new Chart($("#storeDeptChart"), {
+    type: "bar",
+    data: { labels: d.deptCompare.labels, datasets: [
+      { label: "Store " + store, data: d.deptCompare.store, backgroundColor: storeColour(store) },
+      { label: "Company Average", data: d.deptCompare.companyAvg, backgroundColor: "rgba(138,153,168,.5)" }
+    ] },
+    options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { callback: v => fmtMoney(v) } } }, plugins: { legend: { labels: { usePointStyle: true } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMoneyFull(c.raw)}` } } } }
+  });
+
+  destroy("storeHoliday");
+  charts.storeHoliday = new Chart($("#storeHolidayChart"), {
+    type: "bar",
+    data: { labels: d.quarterHoliday.quarters, datasets: [
+      { label: "Non-Holiday Weeks", data: d.quarterHoliday.nonHoliday, backgroundColor: "rgba(96,165,250,.75)", stack: "s" },
+      { label: "Holiday Weeks", data: d.quarterHoliday.holiday, backgroundColor: "rgba(251,191,36,.85)", stack: "s" }
+    ] },
+    options: { maintainAspectRatio: false, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { callback: v => fmtMoney(v) } } }, plugins: { legend: { labels: { usePointStyle: true } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMoneyFull(c.raw)}` } } } }
+  });
+}
+
+/* ───────── PAGE 3 ───────── */
+function heatColour(v, max) {
+  const t = max > 0 ? Math.min(v / max, 1) : 0;
+  const r = Math.round(20 + t * (34 - 20));
+  const g = Math.round(30 + t * (211 - 30));
+  const b = Math.round(45 + t * (238 - 45));
+  return `rgb(${r},${g},${b})`;
+}
+
+function renderHeatmap() {
+  const h = DATA.heatmap;
+  const table = $("#heatmapTable");
+  let html = "<thead><tr><th class='row-label'>Store</th>" + h.quarters.map(q => `<th>${q}</th>`).join("") + "</tr></thead><tbody>";
+  h.stores.forEach((store, i) => {
+    const rowMax = Math.max(...h.matrix[i]);
+    html += `<tr><td class="row-label">Store ${store}</td>`;
+    h.matrix[i].forEach(v => {
+      html += `<td class="cell" style="background:${heatColour(v, rowMax)}" title="${fmtMoneyFull(v)}">${v > rowMax*0.75 ? fmtMoney(v) : ""}</td>`;
+    });
+    html += "</tr>";
+  });
+  html += "</tbody>";
+  table.innerHTML = html;
+}
+
+function renderP3() {
+  renderHeatmap();
+
+  const ef = DATA.externalFactors;
+  destroy("fuel");
+  charts.fuel = new Chart($("#fuelChart"), {
+    data: { labels: ef.dates, datasets: [
+      { type: "bar", label: "Weekly Sales", data: ef.sales, backgroundColor: "rgba(34,211,238,.45)", yAxisID: "y" },
+      { type: "line", label: "Fuel Price ($/gal)", data: ef.fuelPrice, borderColor: "#fbbf24", pointRadius: 0, borderWidth: 2, yAxisID: "y1" }
+    ] },
+    options: { maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 10 } }, y: { beginAtZero: true, ticks: { callback: v => fmtMoney(v) } }, y1: { position: "right", grid: { display:false } } }, plugins: { legend: { labels: { usePointStyle: true } } } }
+  });
+
+  destroy("temp");
+  charts.temp = new Chart($("#tempChart"), {
+    data: { labels: ef.dates, datasets: [
+      { type: "bar", label: "Weekly Sales", data: ef.sales, backgroundColor: "rgba(34,211,238,.45)", yAxisID: "y" },
+      { type: "line", label: "Temperature (°F)", data: ef.temperature, borderColor: "#f87171", pointRadius: 0, borderWidth: 2, yAxisID: "y1" }
+    ] },
+    options: { maintainAspectRatio: false, scales: { x: { ticks: { maxTicksLimit: 10 } }, y: { beginAtZero: true, ticks: { callback: v => fmtMoney(v) } }, y1: { position: "right", grid: { display:false } } }, plugins: { legend: { labels: { usePointStyle: true } } } }
+  });
+
+  destroy("holiday");
+  charts.holiday = new Chart($("#holidayChart"), {
+    type: "bar",
+    data: { labels: DATA.holidayCompare.labels, datasets: [{ label: "Avg Weekly Sales", data: DATA.holidayCompare.values, backgroundColor: ["rgba(96,165,250,.75)","rgba(251,191,36,.85)"] }] },
+    options: { indexAxis: "y", maintainAspectRatio: false, scales: { x: { beginAtZero: true, ticks: { callback: v => fmtMoney(v) } } }, plugins: { legend: { display:false }, tooltip: { callbacks: { label: c => fmtMoneyFull(c.raw) } } } }
+  });
+}
+
+init();
+</script>
+</body>
+</html>

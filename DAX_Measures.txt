@@ -1,0 +1,97 @@
+========================================================================
+DAX MEASURES — Retail Performance Dashboard (real weekly sales data, GBP)
+Create a dedicated "_Measures" table (Modeling > New Table > = ROW("x",0))
+to hold all of these, keeps them out of the fact tables for a tidy field list.
+========================================================================
+
+--------------------------------------------------------------------
+1. CORE SALES MEASURES (used across all pages)
+--------------------------------------------------------------------
+
+Total Sales = SUM(Sales[Weekly_Sales_GBP])
+
+Avg Weekly Sales = DIVIDE([Total Sales], DISTINCTCOUNT(Sales[Date]), 0)
+
+Store Count = DISTINCTCOUNT(Stores[Store])
+
+Week Count = DISTINCTCOUNT(Sales[Date])
+
+--------------------------------------------------------------------
+2. STORE RANKING (Overview page)
+--------------------------------------------------------------------
+
+Store Rank =
+RANKX(
+    ALLSELECTED(Stores[Store]),
+    CALCULATE([Total Sales], ALLSELECTED(Sales)),
+    ,
+    DESC,
+    DENSE
+)
+-- Uses ALLSELECTED so rank recalculates correctly inside a Store Type
+-- slicer context instead of pooling all stores together.
+
+--------------------------------------------------------------------
+3. HOLIDAY EFFECT (real IsHoliday flag from the source data)
+--------------------------------------------------------------------
+
+Avg Weekly Sales — Holiday = CALCULATE([Avg Weekly Sales], Sales[IsHoliday] = TRUE)
+
+Avg Weekly Sales — Non-Holiday = CALCULATE([Avg Weekly Sales], Sales[IsHoliday] = FALSE)
+
+Holiday Uplift % = DIVIDE([Avg Weekly Sales — Holiday] - [Avg Weekly Sales — Non-Holiday], [Avg Weekly Sales — Non-Holiday], 0)
+
+--------------------------------------------------------------------
+4. CUMULATIVE / TREND MEASURES (Store Deep Dive page)
+--------------------------------------------------------------------
+
+Cumulative Sales =
+CALCULATE(
+    [Total Sales],
+    FILTER(
+        ALLSELECTED(Calendar[Date]),
+        Calendar[Date] <= MAX(Calendar[Date])
+    )
+)
+-- Running total for the currently-selected store. Use on the Store
+-- Deep Dive weekly sales line chart's X-axis = Calendar[Date].
+
+--------------------------------------------------------------------
+5. DEPARTMENT MIX (real Dept numbers, top 5 + Other)
+--------------------------------------------------------------------
+
+Dept Group Sales = SUM(Sales[Weekly_Sales_GBP])
+-- Use with Sales[DeptGroup] on the legend/axis for the department mix
+-- donut (Overview) and the store-vs-company-average grouped bar (Store
+-- Deep Dive, second series = same measure with ALLSELECTED(Stores) applied).
+
+Company Avg Dept Sales =
+CALCULATE(
+    [Dept Group Sales],
+    ALLSELECTED(Stores[Store])
+) / [Store Count]
+
+--------------------------------------------------------------------
+6. EXTERNAL FACTORS (real Temperature, Fuel Price, CPI, Unemployment)
+--------------------------------------------------------------------
+
+Avg Temperature = AVERAGE(Features[Temperature])
+
+Avg Fuel Price = AVERAGE(Features[Fuel_Price])
+
+Avg CPI = AVERAGE(Features[CPI])
+
+Avg Unemployment = AVERAGE(Features[Unemployment])
+-- Plot any of these alongside [Total Sales] on a dual-axis combo chart,
+-- X-axis = Calendar[Date], to explore real correlations (fuel price,
+-- temperature, holiday timing) against sales.
+
+--------------------------------------------------------------------
+7. KPI CARDS (Overview page header)
+--------------------------------------------------------------------
+
+Top Store =
+CALCULATE(
+    SELECTEDVALUE(Stores[Store]),
+    TOPN(1, ALLSELECTED(Stores[Store]), CALCULATE([Total Sales], ALLSELECTED(Sales)), DESC)
+)
